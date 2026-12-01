@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bakso Sunana Monitoring System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & Fredoka untuk sentuhan kuliner yang ramah -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #FFF9F5; /* Warm Pastel Cream */
+            background-image: radial-gradient(#FDE2D2 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+        .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+        /* Animasi uap bakso */
+        @keyframes steam {
+            0% { transform: translateY(0) scaleX(1); opacity: 0; }
+            50% { opacity: 0.7; }
+            100% { transform: translateY(-20px) scaleX(1.2); opacity: 0; }
+        }
+        .steam-line-1 { animation: steam 2.5s infinite ease-in-out; }
+        .steam-line-2 { animation: steam 2.5s infinite ease-in-out 0.8s; }
+        .steam-line-3 { animation: steam 2.5s infinite ease-in-out 1.6s; }
+
+        /* Transisi halus untuk rotasi mangkok */
+        .bowl-transition {
+            transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-origin: center center;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-stone-700 flex flex-col justify-between selection:bg-orange-200 selection:text-orange-900">
+
+    <!-- Dekorasi Latar Belakang Pastel -->
+    <div class="fixed top-0 left-0 w-64 h-64 bg-orange-200/40 rounded-full blur-3xl -z-10 -translate-x-1/2 -translate-y-1/2 pointer-events-none"></div>
+    <div class="fixed bottom-0 right-0 w-80 h-80 bg-rose-200/40 rounded-full blur-3xl -z-10 translate-x-1/3 translate-y-1/3 pointer-events-none"></div>
+
+    <!-- Navbar / Header -->
+    <header class="w-full bg-white/80 backdrop-blur-md border-b border-orange-100 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-4xl mx-auto px-4 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-orange-300 to-rose-300 flex items-center justify-center text-white shadow-sm">
+                    <i data-lucide="soup" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="font-display text-xl sm:text-2xl font-bold text-stone-800 tracking-tight">
+                        Bakso Sunana Monitoring System
+                    </h1>
+                    <p class="text-xs text-stone-500 font-medium">Pantau Ketersediaan & Jam Operasional Real-Time</p>
+                </div>
+            </div>
+
+            <!-- Live Clock & Date Badge -->
+            <div class="flex items-center gap-2 bg-orange-50/90 border border-orange-200/80 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium text-stone-700 shadow-inner">
+                <i data-lucide="calendar-clock" class="w-4 h-4 text-orange-500 shrink-0"></i>
+                <span id="live-datetime">Memuat waktu...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-4xl w-full mx-auto px-4 py-6 sm:py-8 space-y-6 flex-grow">
+
+        <!-- Disclaimer Banner -->
+        <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-4 flex items-start gap-3.5 shadow-sm">
+            <div class="p-2 bg-amber-100 rounded-xl text-amber-600 shrink-0 mt-0.5">
+                <i data-lucide="info" class="w-5 h-5"></i>
+            </div>
+            <div class="text-sm text-amber-900/90 leading-relaxed">
+                <span class="font-bold block text-amber-950 mb-0.5">Informasi Penting (Disclaimer):</span>
+                Status disini di-update berdasarkan <strong>Story WA Sunana</strong>, jika dalam waktu <strong>12 jam terakhir</strong> tidak ada update wajib konfirmasi dengan Sunana langsung.
+            </div>
+        </div>
+
+        <!-- Status Display Card -->
+        <section id="status-card" class="rounded-3xl p-6 sm:p-10 border-2 transition-all duration-500 shadow-lg relative overflow-hidden bg-emerald-50/90 border-emerald-200">
+            <!-- Dekorasi Sudut -->
+            <div class="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-white/40 pointer-events-none"></div>
+            <div class="absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-white/40 pointer-events-none"></div>
+
+            <div class="relative z-10 flex flex-col items-center text-center">
+                <!-- Last Updated Pill -->
+                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/80 backdrop-blur-sm border border-stone-200/60 text-xs sm:text-sm font-semibold text-stone-600 shadow-sm mb-6">
+                    <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Terakhir Update: <strong id="last-updated-text" class="text-stone-800">-</strong></span>
+                </div>
+
+                <!-- Dynamic Vector Mangkok Ayam Jago -->
+                <div class="w-56 h-48 sm:w-64 sm:h-52 flex items-center justify-center my-2">
+                    <svg id="mangkok-svg" viewBox="0 0 260 210" class="w-full h-full drop-shadow-md bowl-transition" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Uap Panas (Hanya muncul saat BUKA) -->
+                        <g id="svg-steam" stroke="#9CA3AF" stroke-width="3.5" stroke-linecap="round" fill="none">
+                            <path class="steam-line-1" d="M95 52 Q88 38 95 25" />
+                            <path class="steam-line-2" d="M130 46 Q123 32 130 18" />
+                            <path class="steam-line-3" d="M165 52 Q158 38 165 25" />
+                        </g>
+
+                        <!-- Isi Mangkok: Kuah, Mie, Bakso, Sayur (Hanya muncul saat BUKA) -->
+                        <g id="svg-bakso-contents">
+                            <!-- Kuah Kaldu -->
+                            <ellipse cx="130" cy="84" rx="84" ry="20" fill="#FDE68A" />
+                            <!-- Mie Kuning -->
+                            <path d="M72 84 Q90 72 110 84 T150 84 T188 84" stroke="#FBBF24" stroke-width="5" fill="none" stroke-linecap="round"/>
+                            <path d="M80 88 Q105 76 130 88 T175 88" stroke="#F59E0B" stroke-width="4" fill="none" stroke-linecap="round"/>
+                            <!-- Sayur Hijau (Sawi / Daun Bawang) -->
+                            <path d="M68 82 Q60 68 78 72 Q86 78 76 86 Z" fill="#4ADE80" stroke="#16A34A" stroke-width="1.5"/>
+                            <path d="M185 80 Q198 66 180 70 Q172 76 182 84 Z" fill="#4ADE80" stroke="#16A34A" stroke-width="1.5"/>
+                            <!-- Pentol Bakso Besar & Kecil -->
+                            <circle cx="102" cy="76" r="17" fill="#A87C65" stroke="#785340" stroke-width="2"/>
+                            <circle cx="97" cy="71" r="4" fill="#C49A84" opacity="0.7"/>
+                            
+                            <circle cx="133" cy="72" r="20" fill="#9C6F58" stroke="#785340" stroke-width="2"/>
+                            <circle cx="127" cy="66" r="5" fill="#C49A84" opacity="0.7"/>
+
+                            <circle cx="162" cy="77" r="16" fill="#A87C65" stroke="#785340" stroke-width="2"/>
+                            <circle cx="157" cy="72" r="3.5" fill="#C49A84" opacity="0.7"/>
+
+                            <circle cx="118" cy="85" r="14" fill="#8C604A" stroke="#6B4634" stroke-width="2"/>
+                            <circle cx="147" cy="85" r="14" fill="#8C604A" stroke="#6B4634" stroke-width="2"/>
+                            <!-- Taburan Daun Bawang -->
+                            <circle cx="132" cy="68" r="2.5" fill="#22C55E"/>
+                            <circle cx="112" cy="74" r="2" fill="#22C55E"/>
+                            <circle cx="152" cy="75" r="2.5" fill="#22C55E"/>
+                        </g>
+
+                        <!-- Bagian Dalam Mangkok Kosong (Terlihat saat TUTUP / KOSONG) -->
+                        <ellipse id="svg-empty-inside" cx="130" cy="84" rx="88" ry="22" fill="#E5E7EB" stroke="#9CA3AF" stroke-width="2" />
+
+                        <!-- Badan Mangkok Ayam Jago Klasik -->
+                        <path d="M40 84 C40 142 78 165 130 165 C182 165 220 142 220 84 Z" fill="#FFFFFF" stroke="#374151" stroke-width="3.5" stroke-linejoin="round"/>
+                        
+                        <!-- Kaki Mangkok -->
+                        <path d="M92 161 L96 177 L164 177 L168 161 Z" fill="#F9FAFB" stroke="#374151" stroke-width="3.5" stroke-linejoin="round"/>
+
+                        <!-- Garis Lis Merah Khas Mangkok Ayam -->
+                        <path d="M42 93 Q130 112 218 93" fill="none" stroke="#EF4444" stroke-width="3"/>
+                        <path d="M95 170 L165 170" fill="none" stroke="#EF4444" stroke-width="2.5"/>
+
+                        <!-- Bibir Mangkok Depan -->
+                        <path d="M40 84 Q130 106 220 84" fill="none" stroke="#374151" stroke-width="3.5" stroke-linecap="round"/>
+
+                        <!-- Ilustrasi Ayam Jago di Tengah Mangkok -->
+                        <g transform="translate(105, 108)">
+                            <!-- Ekor Hitam & Hijau -->
+                            <path d="M12 26 Q0 16 4 8 Q10 14 14 22" fill="#1F2937"/>
+                            <path d="M10 29 Q-2 24 0 16 Q7 20 13 26" fill="#15803D"/>
+                            <!-- Badan Ayam -->
+                            <path d="M12 26 Q24 22 32 14 Q36 24 28 34 Q18 36 12 26 Z" fill="#DC2626"/>
+                            <!-- Sayap -->
+                            <path d="M17 26 Q24 24 27 29 Q21 32 17 26 Z" fill="#FBBF24"/>
+                            <!-- Kepala & Jengger -->
+                            <circle cx="33" cy="12" r="4.5" fill="#F97316"/>
+                            <path d="M31 7 Q33 2 36 7" fill="#DC2626"/>
+                            <!-- Paruh -->
+                            <polygon points="37,11 42,13 37,14" fill="#FACC15"/>
+                            <!-- Kaki Ayam -->
+                            <line x1="21" y1="34" x2="20" y2="42" stroke="#D97706" stroke-width="2"/>
+                            <line x1="26" y1="34" x2="27" y2="42" stroke="#D97706" stroke-width="2"/>
+                        </g>
+
+                        <!-- Hiasan Bunga Peony & Rumput Khas Mangkok -->
+                        <circle cx="72" cy="122" r="8" fill="#F43F5E" opacity="0.85"/>
+                        <circle cx="72" cy="122" r="3" fill="#FDE047"/>
+                        <path d="M62 132 Q72 128 82 134" stroke="#16A34A" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                        
+                        <path d="M172 132 Q182 122 192 130" stroke="#16A34A" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                        <path d="M178 135 Q186 127 195 134" stroke="#15803D" stroke-width="2" fill="none" stroke-linecap="round"/>
+                    </svg>
+                </div>
+
+                <!-- Status Title & Subtitle -->
+                <h2 id="status-title" class="font-display text-2xl sm:text-4xl font-bold mt-2 tracking-tight text-emerald-800">
+                    BAKSO SUNANA BUKA
+                </h2>
+                <p id="status-subtitle" class="text-sm sm:text-base font-medium mt-2 max-w-lg text-emerald-700/90">
+                    Kuah hangat dan bakso siap disajikan! Yuk segera merapat atau pesan lewat WhatsApp di bawah.
+                </p>
+
+                <!-- Catatan Tambahan dari Admin (Jika ada) -->
+                <div id="admin-note-box" class="hidden mt-4 px-4 py-2.5 rounded-2xl bg-white/75 border border-stone-200/70 text-xs sm:text-sm text-stone-700 max-w-md">
+                    <span class="font-semibold">Catatan Sunana:</span> <span id="admin-note-text"></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Form Order / Konfirmasi WhatsApp API -->
+        <section class="bg-white/90 backdrop-blur-sm border border-orange-100 rounded-3xl p-6 sm:p-8 shadow-sm">
+            <div class="flex items-center gap-3 mb-5">
+                <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="message-circle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="font-display text-lg sm:text-xl font-bold text-stone-800">Pesan / Konfirmasi ke WhatsApp Sunana</h3>
+                    <p class="text-xs sm:text-sm text-stone-500">Kirim pesanan langsung atau tanya ketersediaan stok lewat WA</p>
+                </div>
+            </div>
+
+            <form id="wa-order-form" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="customer-name" class="block text-xs font-semibold text-stone-600 uppercase tracking-wider mb-1.5">Nama Pemesan</label>
+                        <input type="text" id="customer-name" required placeholder="Contoh: Budi"
+                            class="w-full px-4 py-3 rounded-2xl bg-stone-50 border border-stone-200 focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-200 outline-none transition text-sm">
+                    </div>
+                    <div>
+                        <label for="order-type" class="block text-xs font-semibold text-stone-600 uppercase tracking-wider mb-1.5">Keperluan</label>
+                        <select id="order-type"
+                            class="w-full px-4 py-3 rounded-2xl bg-stone-50 border border-stone-200 focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-200 outline-none transition text-sm">
+                            <option value="Pesan Bakso">Pesan Bakso (Bungkus / Makan di Tempat)</option>
+                            <option value="Konfirmasi Buka/Tutup">Konfirmasi Apakah Hari Ini Buka?</option>
+                            <option value="Tanya Stok">Tanya Sisa Stok Bakso</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="order-details" class="block text-xs font-semibold text-stone-600 uppercase tracking-wider mb-1.5">Detail Pesanan / Pertanyaan</label>
+                    <textarea id="order-details" rows="3" required placeholder="Contoh: Halo Sunana, mau pesan Bakso Urat 2 porsi pedas ya, diambil jam 1 siang..."
+                        class="w-full px-4 py-3 rounded-2xl bg-stone-50 border border-stone-200 focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-200 outline-none transition text-sm"></textarea>
+                </div>
+
+                <div class="pt-1 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <p class="text-xs text-stone-400">
+                        *Akan diarahkan otomatis ke aplikasi WhatsApp resmi Sunana.
+                    </p>
+                    <button type="submit"
+                        class="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-semibold text-sm shadow-md shadow-emerald-200 flex items-center justify-center gap-2 transition transform active:scale-95">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                        <span>Kirim via WhatsApp</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full border-t border-orange-100 bg-white/70 py-5 px-4 mt-8">
+        <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
+            <p>&copy; <span id="footer-year"></span> <strong>Bakso Sunana</strong>. Dibuat dengan penuh kehangatan semangkok bakso.</p>
+            <button id="open-admin-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-orange-100 text-stone-600 hover:text-orange-800 font-semibold transition">
+                <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                <span>Admin Panel</span>
+            </button>
+        </div>
+    </footer>
+
+    <!-- Toast Notification (Pengganti alert) -->
+    <div id="toast-msg" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-stone-800 text-white px-4 py-3 rounded-2xl shadow-lg flex items-center gap-2.5 text-sm font-medium">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+            <span id="toast-text">Berhasil diperbarui!</span>
+        </div>
+    </div>
+
+    <!-- Modal Admin Login & Dashboard -->
+    <div id="admin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-stone-900/40 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-orange-100 relative animate-fade-in">
+            <!-- Tombol Tutup Modal -->
+            <button id="close-admin-btn" class="absolute top-5 right-5 p-2 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+
+            <!-- Tampilan 1: Form Login Admin -->
+            <div id="admin-login-view">
+                <div class="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center mb-4">
+                    <i data-lucide="shield-check" class="w-6 h-6"></i>
+                </div>
+                <h3 class="font-display text-xl font-bold text-stone-800">Login Admin Sunana</h3>
+                <p class="text-xs text-stone-500 mt-1 mb-5">Masuk untuk memperbarui status buka atau tutup kedai.</p>
+
+                <div id="login-error" class="hidden mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                    Username atau password salah!
+                </div>
+
+                <form id="admin-login-form" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-stone-600 mb-1">Username</label>
+                        <input type="text" id="admin-user" required placeholder="Masukkan username"
+                            class="w-full px-4 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:border-orange-400 focus:bg-white outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-stone-600 mb-1">Password</label>
+                        <input type="password" id="admin-pass" required placeholder="Masukkan password"
+                            class="w-full px-4 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:border-orange-400 focus:bg-white outline-none text-sm">
+                    </div>
+                    <button type="submit"
+                        class="w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-semibold text-sm shadow-md shadow-orange-200 transition">
+                        Masuk Dashboard
+                    </button>
+                </form>
+            </div>
+
+            <!-- Tampilan 2: Dashboard Kontrol Admin -->
+            <div id="admin-dashboard-view" class="hidden">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                        <i data-lucide="sliders" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-display text-lg font-bold text-stone-800">Dashboard Update Status</h3>
+                        <p class="text-xs text-stone-500">Halo, <strong>adminsunana</strong>!</p>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-stone-600 uppercase tracking-wider mb-2">Pilih Status Operasional Saat Ini</label>
+                        <div class="grid grid-cols-2 gap-3">
+                            <button type="button" id="btn-set-open"
+                                class="p-3.5 rounded-2xl border-2 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex flex-col items-center gap-1.5 transition font-semibold text-sm">
+                                <i data-lucide="check-circle" class="w-6 h-6 text-emerald-600"></i>
+                                <span>BUKA</span>
+                            </button>
+                            <button type="button" id="btn-set-closed"
+                                class="p-3.5 rounded-2xl border-2 border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 flex flex-col items-center gap-1.5 transition font-semibold text-sm">
+                                <i data-lucide="x-circle" class="w-6 h-6 text-rose-600"></i>
+                                <span>TUTUP</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="admin-note-input" class="block text-xs font-semibold text-stone-600 mb-1">Catatan Tambahan (Opsional)</label>
+                        <input type="text" id="admin-note-input" placeholder="Misal: Buka sampai jam 8 malam / Habis terjual"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:border-orange-400 outline-none text-sm">
+                    </div>
+
+                    <!-- Simulasi Uji Coba 12 Jam (Untuk memudahkan testing fitur otomatis) -->
+                    <div class="pt-2 border-t border-stone-100">
+                        <p class="text-[11px] text-stone-400 mb-2">Simulasi Pengujian Sistem:</p>
+                        <button type="button" id="btn-simulate-expired"
+                            class="w-full py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="clock-alert" class="w-3.5 h-3.5"></i>
+                            <span>Simulasikan >12 Jam Tanpa Update (Mangkok Terbalik)</span>
+                        </button>
+                    </div>
+
+                    <div class="pt-2 flex justify-between items-center">
+                        <button type="button" id="btn-admin-logout" class="text-xs font-semibold text-rose-500 hover:underline">
+                            Keluar (Logout)
+                        </button>
+                        <button type="button" id="btn-done-admin" class="px-4 py-2 rounded-xl bg-stone-800 text-white text-xs font-semibold hover:bg-stone-700 transition">
+                            Selesai
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // KONFIGURASI NOMOR WHATSAPP SUNANA (SILAKAN GANTI SESUAI NOMOR ASLI)
+        // Gunakan format kode negara tanpa tanda '+', contoh: '6281234567890'
+        // =========================================================================
+        const SUNANA_WA_NUMBER = "6289657479026";
+
+        // Kredensial Admin
+        const ADMIN_CREDS = {
+            username: "adminsunana",
+            password: "1234"
+        };
+
+        // Batas waktu kedaluwarsa update: 12 Jam dalam milidetik
+        const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
+        // State Aplikasi (In-Memory State default: Buka baru saja diupdate)
+        let appState = {
+            status: "OPEN", // "OPEN" atau "CLOSED"
+            lastUpdated: Date.now(), // Timestamp milidetik
+            note: "Tersedia Bakso Urat, Bakso Halus, dan Mie Ayam!",
+            isAdminLoggedIn: false
+        };
+
+        // Inisialisasi Lucide Icons
+        lucide.createIcons();
+
+        // Format Tanggal & Waktu Indonesia
+        function formatDateTimeIndo(dateObj) {
+            const optionsDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+            const optionsTime = { hour: '2-digit', minute: '2-digit', second: '2-digit' };
+            const dateStr = dateObj.toLocaleDateString('id-ID', optionsDate);
+            const timeStr = dateObj.toLocaleTimeString('id-ID', optionsTime).replace(/\./g, ':');
+            return `${dateStr} • ${timeStr} WIB`;
+        }
+
+        // Format Waktu Terakhir Update (Relatif + Jam)
+        function formatLastUpdated(timestamp) {
+            const diffMs = Date.now() - timestamp;
+            const diffMins = Math.floor(diffMs / 60000);
+            const diffHours = Math.floor(diffMins / 60);
+
+            const dateObj = new Date(timestamp);
+            const timeStr = dateObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(/\./g, ':');
+            const dateStr = dateObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+
+            let relativeStr = "";
+            if (diffMins < 1) {
+                relativeStr = "Baru saja";
+            } else if (diffMins < 60) {
+                relativeStr = `${diffMins} menit yang lalu`;
+            } else {
+                relativeStr = `${diffHours} jam ${diffMins % 60} menit yang lalu`;
+            }
+
+            return `${dateStr}, ${timeStr} WIB (${relativeStr})`;
+        }
+
+        // Update Jam Real-Time di Header & Cek Kedaluwarsa 12 Jam
+        function updateClockAndCheckExpiry() {
+            const now = new Date();
+            document.getElementById('live-datetime').textContent = formatDateTimeIndo(now);
+            document.getElementById('footer-year').textContent = now.getFullYear();
+
+            // Render ulang status untuk memastikan logika 12 jam berjalan otomatis secara real-time
+            renderStatusDisplay();
+        }
+
+        // Fungsi Utama Render Tampilan Status & Vektor Mangkok Ayam
+        function renderStatusDisplay() {
+            const card = document.getElementById('status-card');
+            const statusDot = document.getElementById('status-dot');
+            const lastUpdatedText = document.getElementById('last-updated-text');
+            const statusTitle = document.getElementById('status-title');
+            const statusSubtitle = document.getElementById('status-subtitle');
+            const noteBox = document.getElementById('admin-note-box');
+            const noteText = document.getElementById('admin-note-text');
+
+            // Elemen SVG Mangkok
+            const mangkokSvg = document.getElementById('mangkok-svg');
+            const svgSteam = document.getElementById('svg-steam');
+            const svgBaksoContents = document.getElementById('svg-bakso-contents');
+            const svgEmptyInside = document.getElementById('svg-empty-inside');
+
+            // Update teks kapan terakhir diperbarui
+            lastUpdatedText.textContent = formatLastUpdated(appState.lastUpdated);
+
+            // Cek apakah sudah lebih dari 12 jam sejak terakhir update
+            const isExpired = (Date.now() - appState.lastUpdated) > TWELVE_HOURS_MS;
+
+            // Reset kelas warna card
+            card.classList.remove(
+                'bg-emerald-50/90', 'border-emerald-200',
+                'bg-rose-50/90', 'border-rose-200',
+                'bg-amber-50/90', 'border-amber-300'
+            );
+            statusTitle.classList.remove('text-emerald-800', 'text-rose-800', 'text-amber-900');
+            statusSubtitle.classList.remove('text-emerald-700/90', 'text-rose-700/90', 'text-amber-800/90');
+            statusDot.classList.remove('bg-emerald-500', 'bg-rose-500', 'bg-amber-500');
+
+            if (isExpired) {
+                // KONDISI 3D: TIDAK ADA UPDATE > 12 JAM -> MANGKOK TERBALIK
+                card.classList.add('bg-amber-50/90', 'border-amber-300');
+                statusDot.classList.add('bg-amber-500');
+                statusTitle.classList.add('text-amber-900');
+                statusSubtitle.classList.add('text-amber-800/90');
+
+                statusTitle.textContent = "TIDAK ADA INFO";
+                statusSubtitle.textContent = "Silakan konfirmasi sendiri dengan Sunana karena belum ada pembaruan status dalam 12 jam terakhir.";
+
+                // Mangkok kosong & dibalik 180 derajat
+                svgSteam.style.display = "none";
+                svgBaksoContents.style.display = "none";
+                svgEmptyInside.style.display = "block";
+                mangkokSvg.style.transform = "rotate(180deg)";
+            } else if (appState.status === "OPEN") {
+                // KONDISI 3B: BUKA -> HIJAU & MANGKOK PENUH BAKSO
+                card.classList.add('bg-emerald-50/90', 'border-emerald-200');
+                statusDot.classList.add('bg-emerald-500');
+                statusTitle.classList.add('text-emerald-800');
+                statusSubtitle.classList.add('text-emerald-700/90');
+
+                statusTitle.textContent = "BAKSO SUNANA BUKA";
+                statusSubtitle.textContent = "Kuah kaldu hangat dan bakso full siap disajikan! Yuk segera merapat atau pesan lewat WhatsApp.";
+
+                // Mangkok tegak, penuh bakso, dan beruap
+                svgSteam.style.display = "block";
+                svgBaksoContents.style.display = "block";
+                svgEmptyInside.style.display = "none";
+                mangkokSvg.style.transform = "rotate(0deg)";
+            } else {
+                // KONDISI 3C: TUTUP -> MERAH & MANGKOK KOSONG
+                card.classList.add('bg-rose-50/90', 'border-rose-200');
+                statusDot.classList.add('bg-rose-500');
+                statusTitle.classList.add('text-rose-800');
+                statusSubtitle.classList.add('text-rose-700/90');
+
+                statusTitle.textContent = "BAKSO SUNANA TUTUP";
+                statusSubtitle.textContent = "Maaf, kedai sedang tutup atau bakso sudah habis untuk hari ini. Sampai jumpa di jadwal buka berikutnya!";
+
+                // Mangkok tegak tapi kosong melompong
+                svgSteam.style.display = "none";
+                svgBaksoContents.style.display = "none";
+                svgEmptyInside.style.display = "block";
+                mangkokSvg.style.transform = "rotate(0deg)";
+            }
+
+            // Tampilkan catatan admin jika ada
+            if (appState.note && appState.note.trim() !== "") {
+                noteText.textContent = appState.note;
+                noteBox.classList.remove('hidden');
+            } else {
+                noteBox.classList.add('hidden');
+            }
+        }
+
+        // Helper Tampilkan Notifikasi Toast
+        function showToast(message) {
+            const toast = document.getElementById('toast-msg');
+            document.getElementById('toast-text').textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // =========================================================================
+        // HANDLER FORM ORDER / KONFIRMASI WHATSAPP API
+        // =========================================================================
+        document.getElementById('wa-order-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const name = document.getElementById('customer-name').value.trim();
+            const type = document.getElementById('order-type').value;
+            const details = document.getElementById('order-details').value.trim();
+
+            const message = `Halo *Bakso Sunana*! 👋\n\n*Nama:* ${name}\n*Keperluan:* ${type}\n*Pesan:* ${details}\n\n_(Dikirim melalui Bakso Sunana Monitoring System)_`;
+            const encodedMsg = encodeURIComponent(message);
+            const waUrl = `https://api.whatsapp.com/send?phone=${SUNANA_WA_NUMBER}&text=${encodedMsg}`;
+
+            window.open(waUrl, '_blank', 'noopener,noreferrer');
+        });
+
+        // =========================================================================
+        // HANDLER MODAL & DASHBOARD ADMIN
+        // =========================================================================
+        const adminModal = document.getElementById('admin-modal');
+        const loginView = document.getElementById('admin-login-view');
+        const dashboardView = document.getElementById('admin-dashboard-view');
+        const loginError = document.getElementById('login-error');
+
+        function openAdminModal() {
+            adminModal.classList.remove('hidden');
+            adminModal.classList.add('flex');
+            if (appState.isAdminLoggedIn) {
+                loginView.classList.add('hidden');
+                dashboardView.classList.remove('hidden');
+                document.getElementById('admin-note-input').value = appState.note;
+            } else {
+                loginView.classList.remove('hidden');
+                dashboardView.classList.add('hidden');
+                loginError.classList.add('hidden');
+            }
+        }
+
+        function closeAdminModal() {
+            adminModal.classList.add('hidden');
+            adminModal.classList.remove('flex');
+        }
+
+        document.getElementById('open-admin-btn').addEventListener('click', openAdminModal);
+        document.getElementById('close-admin-btn').addEventListener('click', closeAdminModal);
+        document.getElementById('btn-done-admin').addEventListener('click', closeAdminModal);
+
+        // Proses Login Admin
+        document.getElementById('admin-login-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const user = document.getElementById('admin-user').value.trim();
+            const pass = document.getElementById('admin-pass').value.trim();
+
+            if (user === ADMIN_CREDS.username && pass === ADMIN_CREDS.password) {
+                appState.isAdminLoggedIn = true;
+                loginError.classList.add('hidden');
+                loginView.classList.add('hidden');
+                dashboardView.classList.remove('hidden');
+                document.getElementById('admin-note-input').value = appState.note;
+                showToast("Berhasil masuk sebagai Admin Sunana!");
+            } else {
+                loginError.classList.remove('hidden');
+            }
+        });
+
+        // Logout Admin
+        document.getElementById('btn-admin-logout').addEventListener('click', function() {
+            appState.isAdminLoggedIn = false;
+            document.getElementById('admin-user').value = "";
+            document.getElementById('admin-pass').value = "";
+            closeAdminModal();
+            showToast("Anda telah keluar dari Admin Panel.");
+        });
+
+        // Tombol Set BUKA
+        document.getElementById('btn-set-open').addEventListener('click', function() {
+            appState.status = "OPEN";
+            appState.lastUpdated = Date.now();
+            appState.note = document.getElementById('admin-note-input').value.trim();
+            renderStatusDisplay();
+            showToast("Status diperbarui: BAKSO SUNANA BUKA!");
+        });
+
+        // Tombol Set TUTUP
+        document.getElementById('btn-set-closed').addEventListener('click', function() {
+            appState.status = "CLOSED";
+            appState.lastUpdated = Date.now();
+            appState.note = document.getElementById('admin-note-input').value.trim();
+            renderStatusDisplay();
+            showToast("Status diperbarui: BAKSO SUNANA TUTUP!");
+        });
+
+        // Tombol Simulasi >12 Jam Tanpa Update
+        document.getElementById('btn-simulate-expired').addEventListener('click', function() {
+            // Mundurkan waktu update terakhir menjadi 13 jam yang lalu
+            appState.lastUpdated = Date.now() - (13 * 60 * 60 * 1000);
+            renderStatusDisplay();
+            showToast("Simulasi >12 jam diaktifkan (Mangkok terbalik).");
+        });
+
+        // Jalankan inisialisasi saat halaman dimuat
+        updateClockAndCheckExpiry();
+        setInterval(updateClockAndCheckExpiry, 1000);
+    </script>
+</body>
+</html>
