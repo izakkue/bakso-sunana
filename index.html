@@ -357,12 +357,42 @@
         </div>
     </div>
 
-    <script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
         // =========================================================================
-        // KONFIGURASI NOMOR WHATSAPP SUNANA (SILAKAN GANTI SESUAI NOMOR ASLI)
-        // Gunakan format kode negara tanpa tanda '+', contoh: '6281234567890'
+        // 1. KONFIGURASI NOMOR WHATSAPP SUNANA (GANTI DENGAN NOMOR ASLI)
+        // Gunakan format kode negara tanpa '+', contoh: '6281234567890'
         // =========================================================================
-        const SUNANA_WA_NUMBER = "6289657479026";
+        const SUNANA_WA_NUMBER = "6281234567890";
+
+        // =========================================================================
+        // 2. KONFIGURASI DATABASE CLOUD (UNTUK DEPLOY DI GITHUB PAGES)
+        // Isi objek di bawah ini dengan Config dari Project Firebase gratis Anda
+        // =========================================================================
+        const MANUAL_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAn7INjSn1Dg0UnmdNHGoH5PYHgcw2-Hm4",
+  authDomain: "bakso-sunana.firebaseapp.com",
+  databaseURL: "https://bakso-sunana-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "bakso-sunana",
+  storageBucket: "bakso-sunana.firebasestorage.app",
+  messagingSenderId: "107451452673",
+  appId: "1:107451452673:web:4a33af0efa71b098555f00",
+  measurementId: "G-DRN128E4JV"
+        };
+
+        // Otomatis menggunakan environment config jika dijalankan di preview, atau config manual saat di GitHub
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config) 
+            : MANUAL_FIREBASE_CONFIG;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'bakso-sunana-prod';
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let isCloudConnected = false;
 
         // Kredensial Admin
         const ADMIN_CREDS = {
@@ -373,16 +403,94 @@
         // Batas waktu kedaluwarsa update: 12 Jam dalam milidetik
         const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 
-        // State Aplikasi (In-Memory State default: Buka baru saja diupdate)
+        // State Aplikasi
         let appState = {
             status: "OPEN", // "OPEN" atau "CLOSED"
-            lastUpdated: Date.now(), // Timestamp milidetik
+            lastUpdated: Date.now(),
             note: "Tersedia Bakso Urat, Bakso Halus, dan Mie Ayam!",
             isAdminLoggedIn: false
         };
 
         // Inisialisasi Lucide Icons
         lucide.createIcons();
+
+        // Inisialisasi Koneksi Cloud Database Real-Time
+        async function initCloudSync() {
+            // Cek apakah config masih placeholder atau sudah diisi
+            if (!firebaseConfig.apiKey || firebaseConfig.apiKey === "GANTI_DENGAN_API_KEY_ANDA") {
+                console.warn("Konfigurasi Firebase belum diisi. Berjalan dalam mode lokal sementara.");
+                renderStatusDisplay();
+                return;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // Wajib autentikasi terlebih dahulu sebelum akses data
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                isCloudConnected = true;
+
+                // Path dokumen publik sesuai standar keamanan
+                const statusDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'store_status', 'current');
+
+                // Dengarkan perubahan status secara real-time di semua perangkat
+                onSnapshot(statusDocRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+                        appState.status = data.status || "OPEN";
+                        appState.lastUpdated = data.lastUpdated || Date.now();
+                        appState.note = data.note !== undefined ? data.note : "";
+                        renderStatusDisplay();
+                    } else {
+                        // Buat dokumen awal jika belum ada di database
+                        saveStatusToCloud("OPEN", Date.now(), appState.note);
+                    }
+                }, (error) => {
+                    console.error("Gagal menyinkronkan status:", error);
+                    showToast("Mode offline aktif (gagal terhubung ke server).");
+                });
+
+            } catch (err) {
+                console.error("Error inisialisasi cloud:", err);
+            }
+        }
+
+        // Simpan pembaruan status dari Admin ke Cloud Database
+        async function saveStatusToCloud(newStatus, newTimestamp, newNote) {
+            // Update tampilan lokal seketika agar responsif
+            appState.status = newStatus;
+            appState.lastUpdated = newTimestamp;
+            appState.note = newNote;
+            renderStatusDisplay();
+
+            if (!isCloudConnected || !db || !currentUser) {
+                showToast("Tersimpan lokal (Isi Config Firebase agar sinkron ke semua HP).");
+                return;
+            }
+
+            try {
+                const statusDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'store_status', 'current');
+                await setDoc(statusDocRef, {
+                    status: newStatus,
+                    lastUpdated: newTimestamp,
+                    note: newNote,
+                    updatedBy: currentUser.uid
+                });
+                showToast("Status berhasil dipublikasikan ke semua pelanggan!");
+            } catch (err) {
+                console.error("Gagal menyimpan ke cloud:", err);
+                showToast("Gagal menyimpan perubahan ke server!");
+            }
+        }
 
         // Format Tanggal & Waktu Indonesia
         function formatDateTimeIndo(dateObj) {
@@ -421,7 +529,6 @@
             document.getElementById('live-datetime').textContent = formatDateTimeIndo(now);
             document.getElementById('footer-year').textContent = now.getFullYear();
 
-            // Render ulang status untuk memastikan logika 12 jam berjalan otomatis secara real-time
             renderStatusDisplay();
         }
 
@@ -435,19 +542,15 @@
             const noteBox = document.getElementById('admin-note-box');
             const noteText = document.getElementById('admin-note-text');
 
-            // Elemen SVG Mangkok
             const mangkokSvg = document.getElementById('mangkok-svg');
             const svgSteam = document.getElementById('svg-steam');
             const svgBaksoContents = document.getElementById('svg-bakso-contents');
             const svgEmptyInside = document.getElementById('svg-empty-inside');
 
-            // Update teks kapan terakhir diperbarui
             lastUpdatedText.textContent = formatLastUpdated(appState.lastUpdated);
 
-            // Cek apakah sudah lebih dari 12 jam sejak terakhir update
             const isExpired = (Date.now() - appState.lastUpdated) > TWELVE_HOURS_MS;
 
-            // Reset kelas warna card
             card.classList.remove(
                 'bg-emerald-50/90', 'border-emerald-200',
                 'bg-rose-50/90', 'border-rose-200',
@@ -458,7 +561,6 @@
             statusDot.classList.remove('bg-emerald-500', 'bg-rose-500', 'bg-amber-500');
 
             if (isExpired) {
-                // KONDISI 3D: TIDAK ADA UPDATE > 12 JAM -> MANGKOK TERBALIK
                 card.classList.add('bg-amber-50/90', 'border-amber-300');
                 statusDot.classList.add('bg-amber-500');
                 statusTitle.classList.add('text-amber-900');
@@ -467,13 +569,11 @@
                 statusTitle.textContent = "TIDAK ADA INFO";
                 statusSubtitle.textContent = "Silakan konfirmasi sendiri dengan Sunana karena belum ada pembaruan status dalam 12 jam terakhir.";
 
-                // Mangkok kosong & dibalik 180 derajat
                 svgSteam.style.display = "none";
                 svgBaksoContents.style.display = "none";
                 svgEmptyInside.style.display = "block";
                 mangkokSvg.style.transform = "rotate(180deg)";
             } else if (appState.status === "OPEN") {
-                // KONDISI 3B: BUKA -> HIJAU & MANGKOK PENUH BAKSO
                 card.classList.add('bg-emerald-50/90', 'border-emerald-200');
                 statusDot.classList.add('bg-emerald-500');
                 statusTitle.classList.add('text-emerald-800');
@@ -482,13 +582,11 @@
                 statusTitle.textContent = "BAKSO SUNANA BUKA";
                 statusSubtitle.textContent = "Kuah kaldu hangat dan bakso full siap disajikan! Yuk segera merapat atau pesan lewat WhatsApp.";
 
-                // Mangkok tegak, penuh bakso, dan beruap
                 svgSteam.style.display = "block";
                 svgBaksoContents.style.display = "block";
                 svgEmptyInside.style.display = "none";
                 mangkokSvg.style.transform = "rotate(0deg)";
             } else {
-                // KONDISI 3C: TUTUP -> MERAH & MANGKOK KOSONG
                 card.classList.add('bg-rose-50/90', 'border-rose-200');
                 statusDot.classList.add('bg-rose-500');
                 statusTitle.classList.add('text-rose-800');
@@ -497,14 +595,12 @@
                 statusTitle.textContent = "BAKSO SUNANA TUTUP";
                 statusSubtitle.textContent = "Maaf, kedai sedang tutup atau bakso sudah habis untuk hari ini. Sampai jumpa di jadwal buka berikutnya!";
 
-                // Mangkok tegak tapi kosong melompong
                 svgSteam.style.display = "none";
                 svgBaksoContents.style.display = "none";
                 svgEmptyInside.style.display = "block";
                 mangkokSvg.style.transform = "rotate(0deg)";
             }
 
-            // Tampilkan catatan admin jika ada
             if (appState.note && appState.note.trim() !== "") {
                 noteText.textContent = appState.note;
                 noteBox.classList.remove('hidden');
@@ -513,19 +609,16 @@
             }
         }
 
-        // Helper Tampilkan Notifikasi Toast
         function showToast(message) {
             const toast = document.getElementById('toast-msg');
             document.getElementById('toast-text').textContent = message;
             toast.classList.remove('translate-y-20', 'opacity-0');
             setTimeout(() => {
                 toast.classList.add('translate-y-20', 'opacity-0');
-            }, 3000);
+            }, 3500);
         }
 
-        // =========================================================================
-        // HANDLER FORM ORDER / KONFIRMASI WHATSAPP API
-        // =========================================================================
+        // Handler Form Order / Konfirmasi WhatsApp
         document.getElementById('wa-order-form').addEventListener('submit', function(e) {
             e.preventDefault();
             const name = document.getElementById('customer-name').value.trim();
@@ -539,9 +632,7 @@
             window.open(waUrl, '_blank', 'noopener,noreferrer');
         });
 
-        // =========================================================================
-        // HANDLER MODAL & DASHBOARD ADMIN
-        // =========================================================================
+        // Handler Modal & Dashboard Admin
         const adminModal = document.getElementById('admin-modal');
         const loginView = document.getElementById('admin-login-view');
         const dashboardView = document.getElementById('admin-dashboard-view');
@@ -570,7 +661,6 @@
         document.getElementById('close-admin-btn').addEventListener('click', closeAdminModal);
         document.getElementById('btn-done-admin').addEventListener('click', closeAdminModal);
 
-        // Proses Login Admin
         document.getElementById('admin-login-form').addEventListener('submit', function(e) {
             e.preventDefault();
             const user = document.getElementById('admin-user').value.trim();
@@ -588,7 +678,6 @@
             }
         });
 
-        // Logout Admin
         document.getElementById('btn-admin-logout').addEventListener('click', function() {
             appState.isAdminLoggedIn = false;
             document.getElementById('admin-user').value = "";
@@ -597,33 +686,27 @@
             showToast("Anda telah keluar dari Admin Panel.");
         });
 
-        // Tombol Set BUKA
+        // Tombol Set BUKA -> Simpan ke Cloud
         document.getElementById('btn-set-open').addEventListener('click', function() {
-            appState.status = "OPEN";
-            appState.lastUpdated = Date.now();
-            appState.note = document.getElementById('admin-note-input').value.trim();
-            renderStatusDisplay();
-            showToast("Status diperbarui: BAKSO SUNANA BUKA!");
+            const noteVal = document.getElementById('admin-note-input').value.trim();
+            saveStatusToCloud("OPEN", Date.now(), noteVal);
         });
 
-        // Tombol Set TUTUP
+        // Tombol Set TUTUP -> Simpan ke Cloud
         document.getElementById('btn-set-closed').addEventListener('click', function() {
-            appState.status = "CLOSED";
-            appState.lastUpdated = Date.now();
-            appState.note = document.getElementById('admin-note-input').value.trim();
-            renderStatusDisplay();
-            showToast("Status diperbarui: BAKSO SUNANA TUTUP!");
+            const noteVal = document.getElementById('admin-note-input').value.trim();
+            saveStatusToCloud("CLOSED", Date.now(), noteVal);
         });
 
-        // Tombol Simulasi >12 Jam Tanpa Update
+        // Tombol Simulasi >12 Jam Tanpa Update -> Simpan ke Cloud
         document.getElementById('btn-simulate-expired').addEventListener('click', function() {
-            // Mundurkan waktu update terakhir menjadi 13 jam yang lalu
-            appState.lastUpdated = Date.now() - (13 * 60 * 60 * 1000);
-            renderStatusDisplay();
-            showToast("Simulasi >12 jam diaktifkan (Mangkok terbalik).");
+            const expiredTime = Date.now() - (13 * 60 * 60 * 1000);
+            const noteVal = document.getElementById('admin-note-input').value.trim();
+            saveStatusToCloud(appState.status, expiredTime, noteVal);
         });
 
         // Jalankan inisialisasi saat halaman dimuat
+        initCloudSync();
         updateClockAndCheckExpiry();
         setInterval(updateClockAndCheckExpiry, 1000);
     </script>
